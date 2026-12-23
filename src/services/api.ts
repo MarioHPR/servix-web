@@ -37,7 +37,9 @@ export interface Client {
   id: number;
   nome: string;
   celular: string;
-  cpf?: string | null;
+  cpfCnpj?: string | null;
+  email?: string | null;
+  cep?: string | null;
   cidade?: string | null;
   rua?: string | null;
   numero?: string | null;

@@ -4,6 +4,7 @@ import {
   getServiceStatusLabel,
   type Service,
 } from "../services/api";
+import { formatCpfCnpj } from "./clientFields";
 
 type DocumentKind = "ORDEM" | "ORCAMENTO";
 
@@ -63,7 +64,7 @@ export async function downloadServicePdf(service: Service, kind: DocumentKind): 
 
   drawInfoPanel("DADOS DO CLIENTE", [
     ["Nome", service.cliente?.nome],
-    ["CPF", service.cliente?.cpf],
+    ["CPF/CNPJ", formatCpfCnpj(service.cliente?.cpfCnpj)],
     ["Celular", service.cliente?.celular],
     ["Endereço", formatAddress(service)],
   ]);

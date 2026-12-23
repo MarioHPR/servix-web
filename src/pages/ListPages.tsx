@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Page } from "../types/navigation";
 import { Button, Card, PageTitle, Status } from "../components/ui";
+import { formatCpfCnpj } from "../utils/clientFields";
 import BudgetApprovalModal from "../components/BudgetApprovalModal";
 import { useApiData } from "../hooks/useApiData";
 import {
@@ -58,7 +59,7 @@ export function ClientsPage({
   const { data: clients, loading, error, reload } = useApiData("clients", getClients);
   const [search, setSearch] = useState("");
   const filteredClients = (clients ?? []).filter((client) =>
-    [client.nome, client.celular, client.cpf].some((value) =>
+    [client.nome, client.celular, client.cpfCnpj, client.email].some((value) =>
       value?.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR")),
     ),
   );
@@ -76,7 +77,7 @@ export function ClientsPage({
             <img src="/assets/61004.svg" alt="" />
             <input
               aria-label="Buscar clientes"
-              placeholder="Buscar por nome, celular ou CPF"
+              placeholder="Buscar por nome, celular, CPF/CNPJ ou e-mail"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -90,7 +91,7 @@ export function ClientsPage({
               <div className="table-head">
                 <span>NOME DO CLIENTE</span>
                 <span>CELULAR</span>
-                <span>CPF</span>
+                <span>CPF/CNPJ</span>
                 <span>CIDADE</span>
                 <span />
               </div>
@@ -98,7 +99,7 @@ export function ClientsPage({
                 <div className="table-row" key={client.id}>
                   <span>{client.nome}</span>
                   <span>{client.celular}</span>
-                  <span>{client.cpf || "—"}</span>
+                  <span>{formatCpfCnpj(client.cpfCnpj) || "—"}</span>
                   <span>{client.cidade || "—"}</span>
                   <button type="button" onClick={() => onEdit(client)}>
                     Editar&nbsp; →

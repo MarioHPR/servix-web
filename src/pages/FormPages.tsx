@@ -5,6 +5,7 @@ import BudgetApprovalModal from "../components/BudgetApprovalModal";
 import OrderCompletionModal from "../components/OrderCompletionModal";
 import { useApiData } from "../hooks/useApiData";
 import { downloadServicePdf } from "../utils/servicePdf";
+import { formatCep, formatCpfCnpj, onlyDigits } from "../utils/clientFields";
 import {
   createClient,
   createService,
@@ -42,6 +43,8 @@ export function NewClientPage({
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cpfCnpj, setCpfCnpj] = useState(() => onlyDigits(initialClient?.cpfCnpj ?? ""));
+  const [cep, setCep] = useState(() => onlyDigits(initialClient?.cep ?? ""));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,7 +56,9 @@ export function NewClientPage({
       const request: ClientRequest = {
         nome: String(form.get("nome")),
         celular: String(form.get("celular")),
-        cpf: String(form.get("cpf") || ""),
+        cpfCnpj,
+        email: String(form.get("email") || "").trim(),
+        cep,
         cidade: String(form.get("cidade") || ""),
         rua: String(form.get("rua") || ""),
         numero: String(form.get("numero") || ""),
@@ -108,15 +113,37 @@ export function NewClientPage({
                 required
               />
               <Field
-                label="CPF · opcional"
-                name="cpf"
-                placeholder="000.000.000-00"
-                defaultValue={initialClient?.cpf ?? ""}
+                label={`${cpfCnpj.length > 11 ? "CNPJ" : "CPF"} · opcional`}
+                name="cpfCnpj"
+                placeholder={cpfCnpj.length > 11 ? "00.000.000/0000-00" : "000.000.000-00"}
+                value={formatCpfCnpj(cpfCnpj)}
+                maxLength={18}
+                inputMode="numeric"
+                onChange={(event) => setCpfCnpj(onlyDigits(event.target.value).slice(0, 14))}
+              />
+            </div>
+            <div className="form-grid two">
+              <Field
+                label="E-mail · opcional"
+                name="email"
+                type="email"
+                placeholder="cliente@exemplo.com"
+                defaultValue={initialClient?.email ?? ""}
+                maxLength={100}
+              />
+              <Field
+                label="CEP · opcional"
+                name="cep"
+                placeholder="00000-000"
+                value={formatCep(cep)}
+                maxLength={9}
+                inputMode="numeric"
+                onChange={(event) => setCep(onlyDigits(event.target.value).slice(0, 8))}
               />
             </div>
             <hr />
             <h2>Endereço</h2>
-            <p className="muted">Campos disponíveis no cadastro da API.</p>
+            <p className="muted">Campos opcionais do cadastro.</p>
             <div className="form-grid two">
               <Field
                 label="Rua / avenida"
@@ -165,7 +192,7 @@ export function NewClientPage({
           <p>
             {initialClient
               ? "Atualize os dados cadastrais sem criar um novo registro."
-              : "O cadastro envia os campos aceitos pela API: nome, celular, CPF e endereço disponível."}
+              : "Informe nome e celular; CPF/CNPJ, e-mail e endereço são opcionais."}
           </p>
           <hr />
           <h3>{initialClient ? "Histórico existente" : "Cliente sempre vinculado"}</h3>
