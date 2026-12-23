@@ -50,7 +50,7 @@ export interface ClientRequest extends Omit<Client, "id"> {}
 
 export interface Vehicle {
   idVeiculo: number;
-  placa: string;
+  placa?: string | null;
   marca: string;
   modelo: string;
   anoModelo?: string | null;
@@ -117,6 +117,7 @@ export function getServiceStatusLabel(service: Pick<Service, "status">): string 
     CANCELADO: "Cancelado",
     AGUARDANDO_PAGAMENTO: "Aguardando pagamento",
     PAGO: "Pago",
+    PAGO_NAO_ENTREGUE: "Pago e não entregue",
   };
   return labels[code ?? ""] ?? service.status?.descricao ?? code ?? "Sem status";
 }
@@ -241,7 +242,7 @@ export async function updateClient(id: number, request: ClientRequest): Promise<
 function normalizeVehicleRequest(request: VehicleRequest): VehicleRequest {
   return {
     ...request,
-    placa: request.placa.trim(),
+    placa: request.placa?.trim() || undefined,
     marca: request.marca.trim(),
     modelo: request.modelo.trim(),
     anoModelo: request.anoModelo?.trim() || undefined,

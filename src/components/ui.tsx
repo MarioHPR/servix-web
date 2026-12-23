@@ -65,6 +65,7 @@ export function Status({ children }: { children: string }) {
           "Finalizado, aguardando pagamento",
           "Aguardando peças",
           "Cancelado",
+          "Pago e não entregue",
         ].includes(children)
       ? "waiting"
       : "progress";

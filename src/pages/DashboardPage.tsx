@@ -287,7 +287,7 @@ export default function DashboardPage({ navigate }: { navigate: (page: Page) => 
                         <b>{service.cliente?.nome ?? "—"}</b>
                         <small>
                           {service.veiculo?.marca} {service.veiculo?.modelo} ·{" "}
-                          {service.veiculo?.placa}
+                          {service.veiculo?.placa || "Sem placa"}
                         </small>
                       </span>
                       <span>

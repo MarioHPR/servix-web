@@ -331,7 +331,7 @@ export function NewServicePage({
   const isFinalizedOrder =
     isEditing &&
     !isBudget &&
-    ["PAGO", "FINALIZADO"].includes(initialService?.status?.codigo ?? "");
+    ["PAGO", "FINALIZADO", "PAGO_NAO_ENTREGUE"].includes(initialService?.status?.codigo ?? "");
   const recordArticle = isBudget ? "o orçamento" : "a ordem de serviço";
   const recordConnection = isBudget ? "ao orçamento" : "à ordem de serviço";
   const recordTotalLabel = isBudget ? "do orçamento" : "da ordem de serviço";
@@ -404,6 +404,7 @@ export function NewServicePage({
   const [orderDate, setOrderDate] = useState(() =>
     dateTimeInputValue(initialService?.dataOrdem ?? initialService?.dataOrcamento),
   );
+  const [observation, setObservation] = useState(initialService?.observacao ?? "");
   const [items, setItems] = useState<ServiceItemDraft[]>(() =>
     initialService?.itensServico?.length
       ? initialService.itensServico.map((item) => ({
@@ -464,7 +465,8 @@ export function NewServicePage({
   }
 
   async function lookupOrderVehicleByPlate() {
-    if (!vehicleDraft.placa.trim()) {
+    const plate = vehicleDraft.placa?.trim();
+    if (!plate) {
       setVehicleError("Informe a placa para consultar os dados do veículo.");
       return;
     }
@@ -473,7 +475,7 @@ export function NewServicePage({
     setVehicleError(null);
     setVehicleLookupMessage(null);
     try {
-      const vehicleDetails = await lookupVehicleByPlate(vehicleDraft.placa);
+      const vehicleDetails = await lookupVehicleByPlate(plate);
       setVehicleDraft((current) => ({
         ...current,
         ...vehicleDetails,
@@ -493,13 +495,18 @@ export function NewServicePage({
       return;
     }
 
+    const plate = vehicleDraft.placa?.trim();
     if (
-      !vehicleDraft.placa.trim() ||
+      (!isBudget && !plate) ||
       !vehicleDraft.marca.trim() ||
       !vehicleDraft.modelo.trim() ||
       !vehicleDraft.combustivel?.trim()
     ) {
-      setVehicleError("Preencha a placa, marca, modelo e combustível.");
+      setVehicleError(
+        isBudget
+          ? "Preencha a marca, modelo e combustível."
+          : "Preencha a placa, marca, modelo e combustível.",
+      );
       return;
     }
 
@@ -507,7 +514,10 @@ export function NewServicePage({
     setVehicleError(null);
     setVehicleLookupMessage(null);
     try {
-      const createdVehicle = await createVehicle(selectedClient.id, vehicleDraft);
+      const createdVehicle = await createVehicle(selectedClient.id, {
+        ...vehicleDraft,
+        placa: plate || undefined,
+      });
       setVehicleId(String(createdVehicle.idVeiculo));
       setVehicleDraft({
         placa: "",
@@ -578,7 +588,7 @@ export function NewServicePage({
         : initialService?.dataOrdem
           ? { dataOrdem: initialService.dataOrdem }
           : {}),
-      observacao: initialService?.observacao ?? "",
+      observacao: observation,
       itensServico: requestItems,
     };
 
@@ -773,7 +783,7 @@ export function NewServicePage({
                   </option>
                   {(vehicles ?? []).map((vehicle) => (
                     <option key={vehicle.idVeiculo} value={vehicle.idVeiculo}>
-                      {vehicle.marca} {vehicle.modelo} · {vehicle.placa}
+                      {vehicle.marca} {vehicle.modelo} · {vehicle.placa || "Sem placa"}
                     </option>
                   ))}
                 </select>
@@ -823,14 +833,15 @@ export function NewServicePage({
                 </div>
                 <div className="inline-vehicle-plate">
                   <Field
-                    label="Placa *"
-                    value={vehicleDraft.placa}
+                    label={isBudget ? "Placa · opcional" : "Placa *"}
+                    value={vehicleDraft.placa ?? ""}
                     onChange={(event) => {
                       updateVehicleDraft("placa", event.target.value.toUpperCase());
                       setVehicleError(null);
                       setVehicleLookupMessage(null);
                     }}
                     placeholder="ABC-1D23"
+                    required={!isBudget}
                   />
                   <Button
                     type="button"
@@ -903,6 +914,16 @@ export function NewServicePage({
                 </div>
               </Card>
             )}
+            <label className="field">
+              <span>Observação</span>
+              <textarea
+                rows={3}
+                maxLength={255}
+                value={observation}
+                onChange={(event) => setObservation(event.target.value)}
+                placeholder="Informações adicionais sobre o serviço"
+              />
+            </label>
           </Card>
           <Card className="items-card">
             <div className="card-title">
@@ -1172,7 +1193,7 @@ export function NewServicePage({
           currentStatus={currentStatus}
           error={statusError}
           scheduledDate={initialService.dataOrdem}
-          onComplete={(payment) => changeOrderStatus("PAGO", payment)}
+          onComplete={(payment, status) => changeOrderStatus(status, payment)}
           onMarkAwaitingPayment={async () => {
             await changeOrderStatus("AGUARDANDO_PAGAMENTO");
           }}

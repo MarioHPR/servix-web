@@ -10,6 +10,9 @@ import {
 } from "../services/api";
 import { Button } from "./ui";
 
+type PaymentCompletionStatus = "PAGO" | "PAGO_NAO_ENTREGUE";
+type PendingAction = PaymentCompletionStatus | "AGUARDANDO_PAGAMENTO" | null;
+
 export default function OrderCompletionModal({
   busy,
   currentStatus,
@@ -24,7 +27,10 @@ export default function OrderCompletionModal({
   currentStatus: string;
   error: string | null;
   scheduledDate?: string | null;
-  onComplete: (payment: ServicePaymentRequest) => Promise<ServicePaymentResult | void>;
+  onComplete: (
+    payment: ServicePaymentRequest,
+    status: PaymentCompletionStatus,
+  ) => Promise<ServicePaymentResult | void>;
   onMarkAwaitingPayment: () => Promise<void>;
   onClose: () => void;
   serviceId: number;
@@ -36,7 +42,7 @@ export default function OrderCompletionModal({
   const [amountReceived, setAmountReceived] = useState("");
   const [balanceAfterPayment, setBalanceAfterPayment] = useState<number | null>(null);
   const [lastPayment, setLastPayment] = useState<ServicePaymentResult | null>(null);
-  const [pendingAction, setPendingAction] = useState<"payment" | "awaiting" | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const balance = balanceAfterPayment ?? balanceRequest.data?.saldoDevedor ?? 0;
   const received = Number(amountReceived);
   const validAmount = amountReceived !== "" && Number.isFinite(received) && received > 0;
@@ -48,12 +54,12 @@ export default function OrderCompletionModal({
     !Number.isNaN(scheduledDateValue.getTime()) &&
     scheduledDateValue.getTime() > Date.now();
 
-  async function submitPayment() {
+  async function submitPayment(status: PaymentCompletionStatus) {
     if (!validAmount || balance <= 0) return;
     const result = await onComplete({
       formaPagamento: paymentMethod,
       valorRecebido: received,
-    });
+    }, status);
     if (!result) return;
 
     setBalanceAfterPayment(result.saldoDevedor);
@@ -61,18 +67,24 @@ export default function OrderCompletionModal({
     setAmountReceived("");
   }
 
-  function requestPayment() {
-    if (!validAmount || balance <= 0) return;
-    if (requiresScheduleConfirmation) {
-      setPendingAction("payment");
+  function requestPayment(status: PaymentCompletionStatus) {
+    if (
+      !validAmount ||
+      balance <= 0 ||
+      (status === "PAGO_NAO_ENTREGUE" && received < balance)
+    ) {
       return;
     }
-    void submitPayment();
+    if (requiresScheduleConfirmation) {
+      setPendingAction(status);
+      return;
+    }
+    void submitPayment(status);
   }
 
   function requestAwaitingPayment() {
     if (requiresScheduleConfirmation) {
-      setPendingAction("awaiting");
+      setPendingAction("AGUARDANDO_PAGAMENTO");
       return;
     }
     void onMarkAwaitingPayment();
@@ -81,10 +93,10 @@ export default function OrderCompletionModal({
   function confirmScheduleChange() {
     const action = pendingAction;
     setPendingAction(null);
-    if (action === "payment") {
-      void submitPayment();
-    } else if (action === "awaiting") {
+    if (action === "AGUARDANDO_PAGAMENTO") {
       void onMarkAwaitingPayment();
+    } else if (action) {
+      void submitPayment(action);
     }
   }
 
@@ -175,9 +187,24 @@ export default function OrderCompletionModal({
             type="button"
             className="button--approve-budget"
             disabled={busy || balanceRequest.loading || Boolean(balanceRequest.error) || !validAmount || balance <= 0}
-            onClick={requestPayment}
+            onClick={() => requestPayment("PAGO")}
           >
             {busy ? "Registrando…" : "Registrar pagamento"}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={
+              busy ||
+              balanceRequest.loading ||
+              Boolean(balanceRequest.error) ||
+              !validAmount ||
+              balance <= 0 ||
+              received < balance
+            }
+            onClick={() => requestPayment("PAGO_NAO_ENTREGUE")}
+          >
+            Pago e não entregue
           </Button>
           {!["AGUARDANDO_PAGAMENTO", "FINALIZADO_N_PAGO"].includes(currentStatus) && (
             <Button

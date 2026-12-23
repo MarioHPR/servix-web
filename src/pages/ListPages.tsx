@@ -156,6 +156,7 @@ export function ServicesPage({
       service.tipoServico,
       service.status?.descricao,
       service.status?.codigo,
+      service.observacao,
       ...(service.itensServico ?? []).map((item) => item.descricao),
     ].some((value) =>
       value?.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR")),
@@ -205,7 +206,7 @@ export function ServicesPage({
     }
   }
 
-  async function confirmDeleteBudget() {
+  async function confirmDeleteService() {
     if (!pendingDelete) return;
 
     setDeletingId(pendingDelete.idServico);
@@ -215,7 +216,8 @@ export function ServicesPage({
       setPendingDelete(null);
       reload();
     } catch (cause) {
-      setDeleteError(`Não foi possível excluir o orçamento: ${getApiErrorMessage(cause)}`);
+      const label = pendingDelete.tipoServico === "ORCAMENTO" ? "orçamento" : "ordem de serviço";
+      setDeleteError(`Não foi possível excluir ${label}: ${getApiErrorMessage(cause)}`);
     } finally {
       setDeletingId(null);
     }
@@ -242,7 +244,7 @@ export function ServicesPage({
             <img src="/assets/61004.svg" alt="" />
             <input
               aria-label={`Buscar ${isBudgetList ? "orçamentos" : "ordens de serviço"}`}
-              placeholder="Buscar por cliente, placa ou item"
+              placeholder={`Buscar ${isBudgetList ? "orçamentos" : "ordens"} por cliente, placa, item ou observação`}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -289,7 +291,8 @@ export function ServicesPage({
                   <span>
                     <b>{service.cliente?.nome ?? "Cliente não informado"}</b>
                     <small>
-                      {service.veiculo?.marca} {service.veiculo?.modelo} · {service.veiculo?.placa}
+                      {service.veiculo?.marca} {service.veiculo?.modelo} ·{" "}
+                      {service.veiculo?.placa || "Sem placa"}
                     </small>
                   </span>
                   <span>{getDescription(service)}</span>
@@ -300,28 +303,28 @@ export function ServicesPage({
                   <span>{formatDate(service.dataOrdem ?? service.dataOrcamento)}</span>
                   <span className="service-actions">
                     {isBudgetList && service.status?.codigo === "ABERTO" && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={convertingId === service.idServico}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            openBudgetApproval(service);
-                          }}
-                        >
-                          {convertingId === service.idServico ? "Aprovando…" : "Aprovar orçamento"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setPendingDelete(service);
-                            setDeleteError(null);
-                          }}
-                        >
-                          Excluir orçamento
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        disabled={convertingId === service.idServico}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openBudgetApproval(service);
+                        }}
+                      >
+                        {convertingId === service.idServico ? "Aprovando…" : "Aprovar orçamento"}
+                      </button>
+                    )}
+                    {service.status?.codigo === "ABERTO" && (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setPendingDelete(service);
+                          setDeleteError(null);
+                        }}
+                      >
+                        Excluir {service.tipoServico === "ORCAMENTO" ? "orçamento" : "ordem"}
+                      </button>
                     )}
                     <button
                       type="button"
@@ -382,7 +385,7 @@ export function ServicesPage({
             className="modal labor-cost-modal"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="delete-budget-title"
+            aria-labelledby="delete-service-title"
             onMouseDown={(event) => event.stopPropagation()}
           >
             <button
@@ -394,10 +397,13 @@ export function ServicesPage({
             >
               ×
             </button>
-            <h2 id="delete-budget-title">Excluir orçamento?</h2>
+            <h2 id="delete-service-title">
+              Excluir {pendingDelete.tipoServico === "ORCAMENTO" ? "orçamento" : "ordem de serviço"}?
+            </h2>
             <p>
-              Confirma a exclusão do orçamento <strong>#{pendingDelete.idServico}</strong>? Esta
-              ação não pode ser desfeita.
+              Confirma a exclusão de{" "}
+              {pendingDelete.tipoServico === "ORCAMENTO" ? "orçamento" : "ordem de serviço"}{" "}
+              <strong>#{pendingDelete.idServico}</strong>? Esta ação não pode ser desfeita.
             </p>
             {deleteError && (
               <p className="form-error" role="alert">
@@ -416,9 +422,9 @@ export function ServicesPage({
               <Button
                 type="button"
                 disabled={deletingId !== null}
-                onClick={confirmDeleteBudget}
+                onClick={confirmDeleteService}
               >
-                {deletingId !== null ? "Excluindo…" : "Excluir orçamento"}
+                {deletingId !== null ? "Excluindo…" : "Excluir"}
               </Button>
             </div>
           </section>
@@ -476,7 +482,7 @@ export function VehiclesPage({
               </div>
               {filteredVehicles.map((vehicle) => (
                 <div className="table-row" key={vehicle.idVeiculo}>
-                  <span className="plate">{vehicle.placa}</span>
+                  <span className="plate">{vehicle.placa || "Sem placa"}</span>
                   <span>
                     <b>
                       {vehicle.marca} {vehicle.modelo}

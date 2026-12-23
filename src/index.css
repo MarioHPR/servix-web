@@ -456,6 +456,22 @@ button {
   color: #202731;
   font-family: "Inter:Regular", Arial, sans-serif;
 }
+.field textarea {
+  width: 100%;
+  min-height: 92px;
+  padding: 12px 14px;
+  border: 1px solid #d5dae0;
+  border-radius: 7px;
+  outline: none;
+  background: #fff;
+  color: #202731;
+  font-family: "Inter:Regular", Arial, sans-serif;
+  resize: vertical;
+}
+.field textarea:focus {
+  border-color: #f4b544;
+  box-shadow: 0 0 0 2px #f4b54422;
+}
 .field select {
   height: 46px;
   padding: 0 14px;
