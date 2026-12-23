@@ -22,6 +22,7 @@ import {
   type LaborCost,
   type ServicePaymentRequest,
   type ServicePaymentResult,
+  type ServiceStatusCode,
   type Service,
   type ServiceKind,
   type ServiceItem,
@@ -643,7 +644,7 @@ export function NewServicePage({
   }
 
   async function changeOrderStatus(
-    statusCode: string,
+    statusCode: ServiceStatusCode,
     payment?: ServicePaymentRequest,
   ): Promise<ServicePaymentResult | void> {
     if (!initialService || isBudget) return;

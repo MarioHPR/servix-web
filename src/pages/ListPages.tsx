@@ -314,7 +314,7 @@ export function ServicesPage({
                         {convertingId === service.idServico ? "Aprovando…" : "Aprovar orçamento"}
                       </button>
                     )}
-                    {service.status?.codigo === "ABERTO" && (
+                    {(service.tipoServico === "ORDEM" || service.status?.codigo === "ABERTO") && (
                       <button
                         type="button"
                         onClick={(event) => {
@@ -404,6 +404,8 @@ export function ServicesPage({
               Confirma a exclusão de{" "}
               {pendingDelete.tipoServico === "ORCAMENTO" ? "orçamento" : "ordem de serviço"}{" "}
               <strong>#{pendingDelete.idServico}</strong>? Esta ação não pode ser desfeita.
+              {pendingDelete.tipoServico === "ORDEM" &&
+                " Os itens, o agendamento e as movimentações de caixa associados também serão excluídos."}
             </p>
             {deleteError && (
               <p className="form-error" role="alert">

@@ -96,14 +96,31 @@ export interface AgendaItem {
 }
 
 export type ServiceKind = "ORCAMENTO" | "ORDEM";
+export type ServiceStatusCode =
+  | "ABERTO"
+  | "EM_ANDAMENTO"
+  | "AGUARD_PECAS"
+  | "CANCELADO"
+  | "AGUARDANDO_PAGAMENTO"
+  | "PAGO"
+  | "PAGO_NAO_ENTREGUE"
+  | "FINALIZADO"
+  | "FINALIZADO_N_PAGO";
+
 export type ServiceRequest = Omit<
   Service,
-  "idServico" | "tipoServico" | "dataOrdem" | "dataOrcamento" | "custosMaoDeObra"
+  | "idServico"
+  | "tipoServico"
+  | "dataOrdem"
+  | "dataOrcamento"
+  | "custosMaoDeObra"
+  | "observacao"
 > & {
   tipoServico: ServiceKind;
   dataOrdem?: string;
   dataOrcamento?: string;
   custosMaoDeObraIds: number[];
+  observacao: string;
 };
 
 export function getServiceStatusLabel(service: Pick<Service, "status">): string {
@@ -288,7 +305,7 @@ export async function getServicePaymentBalance(id: number): Promise<ServicePayme
 
 export async function updateServiceStatus(
   id: number,
-  codigoStatus: string,
+  codigoStatus: ServiceStatusCode,
   payment?: ServicePaymentRequest,
 ): Promise<ServicePaymentResult | void> {
   const { data } = await api.put<ServicePaymentResult | undefined>(
