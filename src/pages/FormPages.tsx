@@ -5,7 +5,7 @@ import BudgetApprovalModal from "../components/BudgetApprovalModal";
 import OrderCompletionModal from "../components/OrderCompletionModal";
 import { useApiData } from "../hooks/useApiData";
 import { downloadServicePdf } from "../utils/servicePdf";
-import { formatCep, formatCpfCnpj, onlyDigits } from "../utils/clientFields";
+import { formatCep, formatCpfCnpj, formatPhone, onlyDigits } from "../utils/clientFields";
 import {
   createClient,
   createService,
@@ -45,6 +45,7 @@ export function NewClientPage({
   const [error, setError] = useState<string | null>(null);
   const [cpfCnpj, setCpfCnpj] = useState(() => onlyDigits(initialClient?.cpfCnpj ?? ""));
   const [cep, setCep] = useState(() => onlyDigits(initialClient?.cep ?? ""));
+  const [phone, setPhone] = useState(() => onlyDigits(initialClient?.celular ?? "").slice(0, 11));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,7 +56,7 @@ export function NewClientPage({
     try {
       const request: ClientRequest = {
         nome: String(form.get("nome")),
-        celular: String(form.get("celular")),
+        celular: phone,
         cpfCnpj,
         email: String(form.get("email") || "").trim(),
         cep,
@@ -109,7 +110,10 @@ export function NewClientPage({
                 label="Celular *"
                 name="celular"
                 placeholder="(00) 00000-0000"
-                defaultValue={initialClient?.celular ?? ""}
+                value={formatPhone(phone)}
+                maxLength={15}
+                inputMode="numeric"
+                onChange={(event) => setPhone(onlyDigits(event.target.value).slice(0, 11))}
                 required
               />
               <Field
@@ -131,6 +135,11 @@ export function NewClientPage({
                 defaultValue={initialClient?.email ?? ""}
                 maxLength={100}
               />
+            </div>
+            <hr />
+            <h2>Endereço</h2>
+            <p className="muted">Campos opcionais do cadastro.</p>
+            <div className="form-grid two">
               <Field
                 label="CEP · opcional"
                 name="cep"
@@ -140,11 +149,6 @@ export function NewClientPage({
                 inputMode="numeric"
                 onChange={(event) => setCep(onlyDigits(event.target.value).slice(0, 8))}
               />
-            </div>
-            <hr />
-            <h2>Endereço</h2>
-            <p className="muted">Campos opcionais do cadastro.</p>
-            <div className="form-grid two">
               <Field
                 label="Rua / avenida"
                 name="rua"

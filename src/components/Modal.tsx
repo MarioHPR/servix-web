@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Button, Field } from "./ui";
 import type { ModalContent } from "../types/navigation";
 import { createClient, getApiErrorMessage, type Client } from "../services/api";
-import { formatCep, formatCpfCnpj, onlyDigits } from "../utils/clientFields";
+import { formatCep, formatCpfCnpj, formatPhone, onlyDigits } from "../utils/clientFields";
 
 export default function Modal({
   content,
@@ -17,6 +17,7 @@ export default function Modal({
   const [error, setError] = useState<string | null>(null);
   const [cpfCnpj, setCpfCnpj] = useState("");
   const [cep, setCep] = useState("");
+  const [phone, setPhone] = useState("");
 
   async function submitQuickClient(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,7 +27,7 @@ export default function Modal({
     try {
       const client = await createClient({
         nome: String(form.get("nome")),
-        celular: String(form.get("celular")),
+        celular: phone,
         cpfCnpj,
         email: String(form.get("email") || "").trim(),
         cep,
@@ -59,7 +60,16 @@ export default function Modal({
             </p>
             <div className="quick-fields">
               <Field label="Nome completo *" name="nome" placeholder="Nome do cliente" required />
-              <Field label="Celular *" name="celular" placeholder="(00) 00000-0000" required />
+              <Field
+                label="Celular *"
+                name="celular"
+                placeholder="(00) 00000-0000"
+                value={formatPhone(phone)}
+                maxLength={15}
+                inputMode="numeric"
+                onChange={(event) => setPhone(onlyDigits(event.target.value).slice(0, 11))}
+                required
+              />
               <Field
                 label={`${cpfCnpj.length > 11 ? "CNPJ" : "CPF"} · opcional`}
                 name="cpfCnpj"
@@ -76,16 +86,17 @@ export default function Modal({
                 placeholder="cliente@exemplo.com"
                 maxLength={100}
               />
-              <Field
-                label="CEP · opcional"
-                name="cep"
-                placeholder="00000-000"
-                value={formatCep(cep)}
-                maxLength={9}
-                inputMode="numeric"
-                onChange={(event) => setCep(onlyDigits(event.target.value).slice(0, 8))}
-              />
             </div>
+            <h3>Endereço</h3>
+            <Field
+              label="CEP · opcional"
+              name="cep"
+              placeholder="00000-000"
+              value={formatCep(cep)}
+              maxLength={9}
+              inputMode="numeric"
+              onChange={(event) => setCep(onlyDigits(event.target.value).slice(0, 8))}
+            />
             <p>Rua e demais dados de endereço podem ser completados depois em Editar cadastro.</p>
             {error && (
               <p className="form-error" role="alert">
