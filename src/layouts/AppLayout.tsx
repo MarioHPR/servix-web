@@ -69,16 +69,16 @@ export default function AppLayout({
               active === "services" || active === "budgets" || active === "laborCosts",
             )}
             <button
-              className={`subnav ${active === "services" ? "active" : ""}`}
-              onClick={() => navigate("services")}
-            >
-              Ordem Serviço
-            </button>
-            <button
               className={`subnav ${active === "budgets" ? "active" : ""}`}
               onClick={() => navigate("budgets")}
             >
               Orçamentos
+            </button>
+            <button
+              className={`subnav ${active === "services" ? "active" : ""}`}
+              onClick={() => navigate("services")}
+            >
+              Ordem Serviço
             </button>
             <button
               className={`subnav labor-cost-subnav ${active === "laborCosts" ? "active" : ""}`}
