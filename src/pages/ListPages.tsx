@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Page } from "../types/navigation";
 import { Button, Card, PageTitle, Status } from "../components/ui";
-import { formatCpfCnpj } from "../utils/clientFields";
+import { formatCpfCnpj, onlyDigits } from "../utils/clientFields";
 import BudgetApprovalModal from "../components/BudgetApprovalModal";
 import { useApiData } from "../hooks/useApiData";
 import {
@@ -58,11 +58,18 @@ export function ClientsPage({
 }) {
   const { data: clients, loading, error, reload } = useApiData("clients", getClients);
   const [search, setSearch] = useState("");
-  const filteredClients = (clients ?? []).filter((client) =>
-    [client.nome, client.celular, client.cpfCnpj, client.email].some((value) =>
-      value?.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR")),
-    ),
-  );
+  const normalizedSearch = search.trim().toLocaleLowerCase("pt-BR");
+  const normalizedDocumentSearch = onlyDigits(search);
+  const filteredClients = (clients ?? []).filter((client) => {
+    const matchesText = [client.nome, client.celular, client.cpfCnpj, client.email].some((value) =>
+      value?.toLocaleLowerCase("pt-BR").includes(normalizedSearch),
+    );
+    const matchesDocument =
+      normalizedDocumentSearch.length > 0 &&
+      onlyDigits(client.cpfCnpj ?? "").includes(normalizedDocumentSearch);
+
+    return matchesText || matchesDocument;
+  });
 
   return (
     <>
