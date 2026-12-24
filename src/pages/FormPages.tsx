@@ -8,6 +8,7 @@ import { downloadServicePdf } from "../utils/servicePdf";
 import { formatCep, formatCpfCnpj, formatPhone, onlyDigits } from "../utils/clientFields";
 import {
   createClient,
+  createLaborCost,
   createService,
   createVehicle,
   formatCurrency,
@@ -16,10 +17,12 @@ import {
   getLaborCosts,
   getVehiclesForClient,
   lookupVehicleByPlate,
+  startGlobalLoading,
   toLocalDateTime,
   type Client,
   type ClientRequest,
   type LaborCost,
+  type LaborCostRequest,
   type ServicePaymentRequest,
   type ServicePaymentResult,
   type ServiceStatusCode,
@@ -395,6 +398,9 @@ export function NewServicePage({
     (initialService?.custosMaoDeObra ?? []).map((cost, id) => ({ id, cost })),
   );
   const nextLaborRowId = useRef(initialService?.custosMaoDeObra?.length ?? 0);
+  const [laborCostFormOpen, setLaborCostFormOpen] = useState(false);
+  const [savingLaborCost, setSavingLaborCost] = useState(false);
+  const [laborCostFormError, setLaborCostFormError] = useState<string | null>(null);
   const savedLaborAmount = (initialService?.custosMaoDeObra ?? []).reduce(
     (total, cost) => total + Number(cost.valor || 0),
     0,
@@ -449,6 +455,39 @@ export function NewServicePage({
     nextLaborRowId.current += 1;
     setLaborRows((current) => [...current, { id, cost: null }]);
     setError(null);
+  }
+
+  async function submitLaborCost(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const request: LaborCostRequest = {
+      servico: String(form.get("servico") || "").trim(),
+      observacao: String(form.get("observacao") || "").trim(),
+      valor: Number(form.get("valor")),
+    };
+
+    setSavingLaborCost(true);
+    setLaborCostFormError(null);
+    try {
+      const cost = await createLaborCost(request);
+      const emptyRow = laborRows.find((row) => !row.cost);
+      if (emptyRow) {
+        setLaborRows((current) =>
+          current.map((row) => (row.id === emptyRow.id ? { ...row, cost } : row)),
+        );
+      } else {
+        const id = nextLaborRowId.current;
+        nextLaborRowId.current += 1;
+        setLaborRows((current) => [...current, { id, cost }]);
+      }
+      setError(null);
+      reloadLaborCosts();
+      setLaborCostFormOpen(false);
+    } catch (cause) {
+      setLaborCostFormError(getApiErrorMessage(cause));
+    } finally {
+      setSavingLaborCost(false);
+    }
   }
 
   function selectLaborCost(rowId: number, cost: LaborCost) {
@@ -657,6 +696,10 @@ export function NewServicePage({
         setCurrentStatus(result.statusCodigo);
         return result;
       }
+      if (statusCode === "EM_ANDAMENTO") {
+        setCurrentStatus(statusCode);
+        return result;
+      }
       setCompletionOpen(false);
       navigate("services");
       return result;
@@ -671,21 +714,27 @@ export function NewServicePage({
     if (!initialService) return;
     setGeneratingPdf(true);
     setPdfError(null);
+    const finishLoading = startGlobalLoading();
     try {
       await downloadServicePdf(initialService, isBudget ? "ORCAMENTO" : "ORDEM");
     } catch (cause) {
       setPdfError(cause instanceof Error ? cause.message : "Não foi possível gerar o PDF.");
     } finally {
+      finishLoading();
       setGeneratingPdf(false);
     }
   }
 
   const orderStatus = currentStatus;
+  const canStartOrder = isEditing && !isBudget && orderStatus === "ABERTO";
+  const canResumeOrder = isEditing && !isBudget && orderStatus === "AGUARD_PECAS";
   const canMoveToWaitingParts = isEditing && !isBudget && orderStatus === "EM_ANDAMENTO";
   const canFinalizeOrder =
     isEditing &&
     !isBudget &&
-    ["EM_ANDAMENTO", "AGUARD_PECAS", "AGUARDANDO_PAGAMENTO", "FINALIZADO_N_PAGO"].includes(orderStatus ?? "");
+    ["EM_ANDAMENTO", "AGUARD_PECAS", "AGUARDANDO_PAGAMENTO", "FINALIZADO_N_PAGO"].includes(
+      orderStatus ?? "",
+    );
 
   return (
     <>
@@ -989,6 +1038,16 @@ export function NewServicePage({
             <div className="card-title">
               <h2>Mão de obra</h2>
               <span>Adicione uma ou mais mãos de obra cadastradas.</span>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setLaborCostFormError(null);
+                  setLaborCostFormOpen(true);
+                }}
+              >
+                ＋ Nova mão de obra
+              </Button>
             </div>
             {laborCostsLoading && (
               <p className="api-state" role="status">
@@ -1005,10 +1064,7 @@ export function NewServicePage({
             )}
             {!laborCostsLoading && !laborCostsError && !availableLaborCosts?.length && (
               <div className="info-strip labor-cost-empty">
-                <span>Cadastre uma mão de obra antes de adicioná-la ao pedido.</span>
-                <Button type="button" variant="secondary" onClick={() => navigate("labor-costs")}>
-                  Cadastrar mão de obra
-                </Button>
+                <span>Cadastre uma mão de obra para adicioná-la ao pedido.</span>
               </div>
             )}
             <div className="item-head labor-cost-head">
@@ -1138,6 +1194,24 @@ export function NewServicePage({
               Aprovar orçamento
             </Button>
           )}
+          {canStartOrder && (
+            <Button
+              type="button"
+              disabled={saving}
+              onClick={() => changeOrderStatus("EM_ANDAMENTO")}
+            >
+              Iniciar ordem
+            </Button>
+          )}
+          {canResumeOrder && (
+            <Button
+              type="button"
+              disabled={saving}
+              onClick={() => changeOrderStatus("EM_ANDAMENTO")}
+            >
+              Retomar ordem
+            </Button>
+          )}
           {canMoveToWaitingParts && (
             <Button
               type="button"
@@ -1174,6 +1248,76 @@ export function NewServicePage({
           )}
         </div>
       </form>
+      {laborCostFormOpen && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={() => {
+            if (!savingLaborCost) setLaborCostFormOpen(false);
+          }}
+        >
+          <section
+            className="modal labor-cost-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="quick-labor-cost-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <button
+              className="modal-close"
+              type="button"
+              aria-label="Fechar cadastro"
+              disabled={savingLaborCost}
+              onClick={() => setLaborCostFormOpen(false)}
+            >
+              ×
+            </button>
+            <h2 id="quick-labor-cost-title">Nova mão de obra</h2>
+            <form onSubmit={submitLaborCost}>
+              <p>Cadastre e adicione esta mão de obra {recordConnection}.</p>
+              <Field
+                label="Serviço * (até 100 caracteres)"
+                name="servico"
+                placeholder="Ex.: Troca de óleo"
+                maxLength={100}
+                required
+              />
+              <Field
+                label="Observação (até 30 caracteres)"
+                name="observacao"
+                placeholder="Detalhes adicionais (opcional)"
+                maxLength={30}
+              />
+              <Field
+                label="Valor *"
+                name="valor"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0,00"
+                required
+              />
+              {laborCostFormError && (
+                <p className="form-error" role="alert">
+                  Não foi possível salvar a mão de obra: {laborCostFormError}
+                </p>
+              )}
+              <div className="form-actions">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={savingLaborCost}
+                  onClick={() => setLaborCostFormOpen(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={savingLaborCost}>
+                  {savingLaborCost ? "Salvando…" : "Salvar e adicionar"}
+                </Button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
       {approvalOpen && initialService && (
         <BudgetApprovalModal
           budgetId={initialService.idServico}

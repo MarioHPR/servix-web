@@ -1,7 +1,46 @@
 import axios from "axios";
 
+let activeLoadingOperations = 0;
+const trackedRequests = new WeakMap<object, () => void>();
+const loadingSubscribers = new Set<() => void>();
+
+export function subscribeToApiLoading(subscriber: () => void): () => void {
+  loadingSubscribers.add(subscriber);
+  return () => loadingSubscribers.delete(subscriber);
+}
+
+export function getApiLoadingSnapshot(): boolean {
+  return activeLoadingOperations > 0;
+}
+
+export function startGlobalLoading(): () => void {
+  activeLoadingOperations += 1;
+  notifyLoadingSubscribers();
+  let finished = false;
+  return () => {
+    if (finished) return;
+    finished = true;
+    activeLoadingOperations = Math.max(0, activeLoadingOperations - 1);
+    notifyLoadingSubscribers();
+  };
+}
+
+function notifyLoadingSubscribers() {
+  for (const subscriber of loadingSubscribers) {
+    subscriber();
+  }
+}
+
+function finishTrackedRequest(config?: object) {
+  if (!config) return;
+  const finish = trackedRequests.get(config);
+  if (!finish) return;
+  trackedRequests.delete(config);
+  finish();
+}
+
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "https://servix-api-en0u.onrender.com",
+  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8080",
   headers: { "Content-Type": "application/json" },
   timeout: 15000,
 });
@@ -9,12 +48,19 @@ export const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = window.sessionStorage.getItem("servix-token");
   if (token) config.headers.set("Authorization", `Bearer ${token}`);
+  trackedRequests.set(config, startGlobalLoading());
   return config;
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    finishTrackedRequest(response.config);
+    return response;
+  },
   (error: unknown) => {
+    if (axios.isAxiosError(error)) {
+      finishTrackedRequest(error.config);
+    }
     if (
       axios.isAxiosError(error) &&
       error.response?.status === 401 &&
@@ -109,12 +155,7 @@ export type ServiceStatusCode =
 
 export type ServiceRequest = Omit<
   Service,
-  | "idServico"
-  | "tipoServico"
-  | "dataOrdem"
-  | "dataOrcamento"
-  | "custosMaoDeObra"
-  | "observacao"
+  "idServico" | "tipoServico" | "dataOrdem" | "dataOrcamento" | "custosMaoDeObra" | "observacao"
 > & {
   tipoServico: ServiceKind;
   dataOrdem?: string;
@@ -140,12 +181,16 @@ export function getServiceStatusLabel(service: Pick<Service, "status">): string 
 }
 
 export interface CashMovement {
+  id: number;
   valor: number;
   descricao: string;
   data: string;
-  tipoMovimentacao: string;
+  tipoMovimentacao: CashMovementType;
   idServico?: number | null;
 }
+
+export type CashMovementType = "ENTRADA" | "SAIDA" | "REPASSE_FORNECEDOR";
+export type CashMovementRequest = Omit<CashMovement, "id">;
 
 export interface ServicePaymentRequest {
   formaPagamento: "PIX" | "DINHEIRO";
@@ -256,6 +301,10 @@ export async function updateClient(id: number, request: ClientRequest): Promise<
   return data;
 }
 
+export async function deleteClient(id: number): Promise<void> {
+  await api.delete(`/clientes/${id}`);
+}
+
 function normalizeVehicleRequest(request: VehicleRequest): VehicleRequest {
   return {
     ...request,
@@ -287,6 +336,10 @@ export async function updateVehicle(
     normalizeVehicleRequest(request),
   );
   return data;
+}
+
+export async function deleteVehicle(clientId: number, vehicleId: number): Promise<void> {
+  await api.delete(`/clientes/${clientId}/veiculo/${vehicleId}`);
 }
 
 export async function createService(request: ServiceRequest): Promise<number> {
@@ -332,9 +385,17 @@ export async function deleteLaborCost(id: number): Promise<void> {
   await api.delete(`/custos-servico/${id}`);
 }
 
-export async function createCashMovement(request: CashMovement): Promise<number> {
+export async function createCashMovement(request: CashMovementRequest): Promise<number> {
   const { data } = await api.post<number>("/caixa", request);
   return data;
+}
+
+export async function updateCashMovement(id: number, request: CashMovementRequest): Promise<void> {
+  await api.put(`/caixa/${id}`, request);
+}
+
+export async function deleteCashMovement(id: number): Promise<void> {
+  await api.delete(`/caixa/${id}`);
 }
 
 export function getApiErrorMessage(error: unknown): string {

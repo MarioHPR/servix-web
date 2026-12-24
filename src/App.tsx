@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useAppNavigation } from "./hooks/useAppNavigation";
 import { useAuth } from "./app/AuthProvider";
 import AppLayout from "./layouts/AppLayout";
 import Modal from "./components/Modal";
+import GlobalLoadingOverlay from "./components/GlobalLoadingOverlay";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
 import AgendaPage from "./pages/AgendaPage";
@@ -11,7 +12,13 @@ import { ClientsPage, ServicesPage, VehiclesPage } from "./pages/ListPages";
 import LaborCostsPage from "./pages/LaborCostsPage";
 import { NewClientPage, NewServicePage, NewVehiclePage } from "./pages/FormPages";
 import type { Section } from "./types/navigation";
-import type { Client, Service, Vehicle } from "./services/api";
+import {
+  getApiLoadingSnapshot,
+  subscribeToApiLoading,
+  type Client,
+  type Service,
+  type Vehicle,
+} from "./services/api";
 
 type EditingRecord =
   | { kind: "client"; value: Client }
@@ -40,6 +47,7 @@ function EditRecordUnavailable({
 export default function App() {
   const { page, setPage, modal, setModal } = useAppNavigation();
   const { authenticated, signIn, signOut } = useAuth();
+  const isLoading = useSyncExternalStore(subscribeToApiLoading, getApiLoadingSnapshot, () => false);
   const [preferredClient, setPreferredClient] = useState<Client | null>(null);
   const [editingRecord, setEditingRecord] = useState<EditingRecord | null>(null);
   const openModal = setModal;
@@ -74,9 +82,16 @@ export default function App() {
             onQuickClientCreated={setPreferredClient}
           />
         )}
+        {isLoading && <GlobalLoadingOverlay />}
       </>
     );
-  if (page === "report") return <ReportPage navigate={setPage} />;
+  if (page === "report")
+    return (
+      <>
+        <ReportPage navigate={setPage} />
+        {isLoading && <GlobalLoadingOverlay />}
+      </>
+    );
 
   const active: Section =
     page === "agenda"
@@ -185,6 +200,7 @@ export default function App() {
           onQuickClientCreated={setPreferredClient}
         />
       )}
+      {isLoading && <GlobalLoadingOverlay />}
     </>
   );
 }

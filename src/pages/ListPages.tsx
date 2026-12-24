@@ -5,6 +5,8 @@ import { formatCpfCnpj, onlyDigits } from "../utils/clientFields";
 import BudgetApprovalModal from "../components/BudgetApprovalModal";
 import { useApiData } from "../hooks/useApiData";
 import {
+  deleteClient,
+  deleteVehicle,
   formatCurrency,
   formatDate,
   deleteService,
@@ -13,12 +15,71 @@ import {
   getServices,
   getServiceStatusLabel,
   getVehicles,
+  startGlobalLoading,
   updateServiceStatus,
   type Client,
   type Service,
   type Vehicle,
 } from "../services/api";
 import { downloadServicePdf } from "../utils/servicePdf";
+
+function DeleteConfirmation({
+  title,
+  description,
+  error,
+  deleting,
+  onClose,
+  onConfirm,
+}: {
+  title: string;
+  description: string;
+  error: string | null;
+  deleting: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={() => {
+        if (!deleting) onClose();
+      }}
+    >
+      <section
+        className="modal labor-cost-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-record-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <button
+          className="modal-close"
+          type="button"
+          aria-label="Fechar confirmação"
+          disabled={deleting}
+          onClick={onClose}
+        >
+          ×
+        </button>
+        <h2 id="delete-record-title">{title}</h2>
+        <p>{description}</p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="form-actions">
+          <Button type="button" variant="secondary" disabled={deleting} onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="button" disabled={deleting} onClick={onConfirm}>
+            {deleting ? "Excluindo…" : "Excluir"}
+          </Button>
+        </div>
+      </section>
+    </div>
+  );
+}
 
 function ApiState({
   loading,
@@ -58,6 +119,9 @@ export function ClientsPage({
 }) {
   const { data: clients, loading, error, reload } = useApiData("clients", getClients);
   const [search, setSearch] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<Client | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const normalizedSearch = search.trim().toLocaleLowerCase("pt-BR");
   const normalizedDocumentSearch = onlyDigits(search);
   const filteredClients = (clients ?? []).filter((client) => {
@@ -70,6 +134,21 @@ export function ClientsPage({
 
     return matchesText || matchesDocument;
   });
+
+  async function confirmDeleteClient() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteClient(pendingDelete.id);
+      setPendingDelete(null);
+      reload();
+    } catch (cause) {
+      setDeleteError(`Não foi possível excluir o cliente: ${getApiErrorMessage(cause)}`);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   return (
     <>
@@ -100,7 +179,7 @@ export function ClientsPage({
                 <span>CELULAR</span>
                 <span>CPF/CNPJ</span>
                 <span>CIDADE</span>
-                <span />
+                <span>AÇÕES</span>
               </div>
               {filteredClients.map((client) => (
                 <div className="table-row" key={client.id}>
@@ -108,9 +187,21 @@ export function ClientsPage({
                   <span>{client.celular}</span>
                   <span>{formatCpfCnpj(client.cpfCnpj) || "—"}</span>
                   <span>{client.cidade || "—"}</span>
-                  <button type="button" onClick={() => onEdit(client)}>
-                    Editar&nbsp; →
-                  </button>
+                  <span className="record-actions">
+                    <button type="button" onClick={() => onEdit(client)}>
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="record-delete"
+                      onClick={() => {
+                        setPendingDelete(client);
+                        setDeleteError(null);
+                      }}
+                    >
+                      Excluir
+                    </button>
+                  </span>
                 </div>
               ))}
             </div>
@@ -122,6 +213,16 @@ export function ClientsPage({
           </>
         )}
       </Card>
+      {pendingDelete && (
+        <DeleteConfirmation
+          title="Excluir cliente?"
+          description={`Confirma a exclusão do cliente ${pendingDelete.nome}? Esta ação não pode ser desfeita.`}
+          error={deleteError}
+          deleting={deleting}
+          onClose={() => setPendingDelete(null)}
+          onConfirm={confirmDeleteClient}
+        />
+      )}
     </>
   );
 }
@@ -179,11 +280,13 @@ export function ServicesPage({
   async function downloadDocument(service: Service) {
     setDownloadingPdfId(service.idServico);
     setPdfError(null);
+    const finishLoading = startGlobalLoading();
     try {
       await downloadServicePdf(service, isBudgetList ? "ORCAMENTO" : "ORDEM");
     } catch (cause) {
       setPdfError(cause instanceof Error ? cause.message : "Não foi possível gerar o PDF.");
     } finally {
+      finishLoading();
       setDownloadingPdfId(null);
     }
   }
@@ -398,7 +501,8 @@ export function ServicesPage({
               ×
             </button>
             <h2 id="delete-service-title">
-              Excluir {pendingDelete.tipoServico === "ORCAMENTO" ? "orçamento" : "ordem de serviço"}?
+              Excluir {pendingDelete.tipoServico === "ORCAMENTO" ? "orçamento" : "ordem de serviço"}
+              ?
             </h2>
             <p>
               Confirma a exclusão de{" "}
@@ -421,11 +525,7 @@ export function ServicesPage({
               >
                 Cancelar
               </Button>
-              <Button
-                type="button"
-                disabled={deletingId !== null}
-                onClick={confirmDeleteService}
-              >
+              <Button type="button" disabled={deletingId !== null} onClick={confirmDeleteService}>
                 {deletingId !== null ? "Excluindo…" : "Excluir"}
               </Button>
             </div>
@@ -445,12 +545,30 @@ export function VehiclesPage({
 }) {
   const { data: vehicles, loading, error, reload } = useApiData("vehicles", getVehicles);
   const [search, setSearch] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<(Vehicle & { cliente: Client }) | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const filteredVehicles = (vehicles ?? []).filter((vehicle) =>
     [vehicle.placa, vehicle.modelo, vehicle.marca, vehicle.cliente.nome, vehicle.cliente.celular]
       .join(" ")
       .toLocaleLowerCase("pt-BR")
       .includes(search.toLocaleLowerCase("pt-BR")),
   );
+
+  async function confirmDeleteVehicle() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteVehicle(pendingDelete.cliente.id, pendingDelete.idVeiculo);
+      setPendingDelete(null);
+      reload();
+    } catch (cause) {
+      setDeleteError(`Não foi possível excluir o veículo: ${getApiErrorMessage(cause)}`);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   return (
     <>
@@ -480,7 +598,7 @@ export function VehiclesPage({
                 <span>PLACA</span>
                 <span>VEÍCULO</span>
                 <span>PROPRIETÁRIO</span>
-                <span />
+                <span>AÇÕES</span>
               </div>
               {filteredVehicles.map((vehicle) => (
                 <div className="table-row" key={vehicle.idVeiculo}>
@@ -497,9 +615,21 @@ export function VehiclesPage({
                     <b>{vehicle.cliente.nome}</b>
                     <small>{vehicle.cliente.celular}</small>
                   </span>
-                  <button type="button" onClick={() => onEdit(vehicle)}>
-                    Editar&nbsp; →
-                  </button>
+                  <span className="record-actions">
+                    <button type="button" onClick={() => onEdit(vehicle)}>
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="record-delete"
+                      onClick={() => {
+                        setPendingDelete(vehicle);
+                        setDeleteError(null);
+                      }}
+                    >
+                      Excluir
+                    </button>
+                  </span>
                 </div>
               ))}
             </div>
@@ -511,6 +641,16 @@ export function VehiclesPage({
           </>
         )}
       </Card>
+      {pendingDelete && (
+        <DeleteConfirmation
+          title="Excluir veículo?"
+          description={`Confirma a exclusão de ${pendingDelete.marca} ${pendingDelete.modelo} (${pendingDelete.placa || "sem placa"})? Esta ação não pode ser desfeita.`}
+          error={deleteError}
+          deleting={deleting}
+          onClose={() => setPendingDelete(null)}
+          onConfirm={confirmDeleteVehicle}
+        />
+      )}
     </>
   );
 }
