@@ -2,7 +2,7 @@
 
 ## Conectar à API
 
-O front usa `http://localhost:8080` como endereço padrão da API. Copie `.env.example` para `.env` para sobrescrever `VITE_API_BASE_URL` quando necessário. Se usar `/api` como base, o Vite encaminha `/api/*` ao endereço configurado em `VITE_API_PROXY_TARGET` e remove o prefixo `/api`.
+O front usa `https://servix-api-en0u.onrender.com` como endereço padrão da API. Copie `.env.example` para `.env` para sobrescrever `VITE_API_BASE_URL` quando necessário. Se usar `/api` como base, o Vite encaminha `/api/*` ao endereço configurado em `VITE_API_PROXY_TARGET` e remove o prefixo `/api`.
 
 Para apontar diretamente a outra origem, configure `VITE_API_BASE_URL` com a URL base da API; nesse modo, o backend precisa permitir CORS para a origem do front. Variáveis `VITE_*` são aplicadas quando o Vite inicia.
 

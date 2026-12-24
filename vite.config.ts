@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       proxy: {
         "/api": {
-          target: env.VITE_API_PROXY_TARGET || "http://localhost:8080",
+          target: env.VITE_API_PROXY_TARGET || "https://servix-api-en0u.onrender.com",
           changeOrigin: true,
           rewrite: (requestPath) => requestPath.replace(/^\/api/, ""),
         },
