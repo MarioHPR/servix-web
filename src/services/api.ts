@@ -3,6 +3,7 @@ import axios from "axios";
 let activeLoadingOperations = 0;
 const trackedRequests = new WeakMap<object, () => void>();
 const loadingSubscribers = new Set<() => void>();
+let reauthenticationPromise: Promise<void> | null = null;
 
 export function subscribeToApiLoading(subscriber: () => void): () => void {
   loadingSubscribers.add(subscriber);
@@ -40,7 +41,7 @@ function finishTrackedRequest(config?: object) {
 }
 
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "https://servix-api-en0u.onrender.com",
+  baseURL: import.meta.env.VITE_API_BASE_URL || "http://servix-api-en0u.onrender.com",
   headers: { "Content-Type": "application/json" },
   timeout: 15000,
 });
@@ -64,15 +65,41 @@ api.interceptors.response.use(
     if (
       axios.isAxiosError(error) &&
       error.response?.status === 401 &&
-      !error.config?.url?.includes("/auth/login")
+      error.config &&
+      !error.config.url?.includes("/auth/login") &&
+      !error.config.url?.includes("/auth/revalidate")
     ) {
-      window.sessionStorage.removeItem("servix-token");
-      window.sessionStorage.removeItem("servix-token-expires-at");
-      window.dispatchEvent(new Event("servix:unauthorized"));
+      const config = error.config as typeof error.config & { _retry?: boolean };
+      if (!config._retry) {
+        config._retry = true;
+        return reauthenticate().then(() => {
+          config.headers?.set(
+            "Authorization",
+            `Bearer ${window.sessionStorage.getItem("servix-token")}`,
+          );
+          return api(config);
+        });
+      }
     }
     return Promise.reject(error);
   },
 );
+
+function reauthenticate(): Promise<void> {
+  if (reauthenticationPromise) return reauthenticationPromise;
+
+  reauthenticationPromise = new Promise<void>((resolve, reject) => {
+    window.dispatchEvent(
+      new CustomEvent("servix:reauthenticate", {
+        detail: { resolve, reject },
+      }),
+    );
+  }).finally(() => {
+    reauthenticationPromise = null;
+  });
+
+  return reauthenticationPromise;
+}
 
 export interface LoginResponse {
   token: string;

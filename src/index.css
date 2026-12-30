@@ -1743,6 +1743,14 @@ input::placeholder {
 .modal-body {
   min-height: 90px;
 }
+.reauth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.reauth-form .button {
+  width: 100%;
+}
 .quick-client {
   width: min(500px, 100%);
   min-height: 500px;
