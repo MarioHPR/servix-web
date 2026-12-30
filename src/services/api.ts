@@ -41,7 +41,7 @@ function finishTrackedRequest(config?: object) {
 }
 
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://servix-api-en0u.onrender.com",
+  baseURL: import.meta.env.VITE_API_BASE_URL || "https://servix-api-en0u.onrender.com",
   headers: { "Content-Type": "application/json" },
   timeout: 15000,
 });
